@@ -1,0 +1,23 @@
+services:
+  api:
+    environment:
+      NFSE_MODE: restricted
+      NFSE_DPS_XSD: /nfse-schemas/DPS_v1.01.xsd
+    volumes:
+      - type: bind
+        source: ${NFSE_XSD_DIR:-./.nfse-schemas}
+        target: /nfse-schemas
+        read_only: true
+        bind:
+          create_host_path: false
+  worker:
+    environment:
+      NFSE_MODE: restricted
+      NFSE_DPS_XSD: /nfse-schemas/DPS_v1.01.xsd
+    volumes:
+      - type: bind
+        source: ${NFSE_XSD_DIR:-./.nfse-schemas}
+        target: /nfse-schemas
+        read_only: true
+        bind:
+          create_host_path: false

@@ -1,0 +1,66 @@
+name: clinical-organizer
+
+x-app: &app
+  image: clinical-organizer:local
+  build: .
+  init: true
+  environment:
+    DATABASE_URL: postgresql://clinical:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/clinical
+    NFSE_MODE: mock
+    NFSE_API_TOKEN: ${NFSE_API_TOKEN:?set NFSE_API_TOKEN}
+    NFSE_ENCRYPTION_KEY: ${NFSE_ENCRYPTION_KEY:?set NFSE_ENCRYPTION_KEY}
+
+services:
+  db:
+    image: postgres:18.7
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: clinical
+      POSTGRES_USER: clinical
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "clinical", "-d", "clinical", "-h", "127.0.0.1"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    <<: *app
+    environment:
+      DATABASE_URL: postgresql://clinical:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/clinical
+    command: ["migrate"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    ports:
+      - "127.0.0.1:${NFSE_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/readyz', timeout=3).close()"]
+      interval: 3s
+      timeout: 4s
+      retries: 15
+
+  worker:
+    <<: *app
+    command: ["worker"]
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    stop_grace_period: 2m
+
+volumes:
+  postgres-data:
